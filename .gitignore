@@ -1,0 +1,7 @@
+build/
+*.csv
+test_storage/
+*.bak
+*.o
+*.a
+*.exe
