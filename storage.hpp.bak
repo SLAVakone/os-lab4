@@ -1,0 +1,46 @@
+#ifndef STORAGE_HPP
+#define STORAGE_HPP
+
+#include <string>
+#include <map>
+
+struct Aggregate {
+    double sum = 0;
+    long long count = 0;
+    void add(double x) { sum += x; ++count; }
+    double mean() const { return count > 0 ? sum / count : 0; }
+};
+
+class Storage {
+public:
+    bool init(const std::string& dir);
+    void on_measurement(long long t, double value);
+    void service(long long now);
+    void cleanup(long long now);
+    bool recover();
+
+    void on_measurement_test(long long t, double value);
+    void service_test(long long now);
+    void cleanup_test(long long now);
+    void recover_test(long long now);
+
+    const std::map<long long, Aggregate>& hours() const { return hours_; }
+    const std::map<long long, Aggregate>& days() const { return days_; }
+    void clear() { hours_.clear(); days_.clear(); }
+
+private:
+    std::string dir_;
+    std::map<long long, Aggregate> hours_;
+    std::map<long long, Aggregate> days_;
+
+    bool write_raw(long long t, double value);
+    bool upsert_period(const std::string& file, long long k, const Aggregate& a);
+    bool load_hourly();
+    bool load_daily();
+    bool load_raw_into(std::map<long long, Aggregate>& hours,
+                       std::map<long long, Aggregate>& days,
+                       long long now);
+    long long last_cleanup_ = 0;
+};
+
+#endif

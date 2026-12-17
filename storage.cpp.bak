@@ -1,0 +1,79 @@
+#include "storage.hpp"
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <chrono>
+#include <iomanip>
+
+bool Storage::init(const std::string& dir) {
+    dir_ = dir;
+    return true;
+}
+
+void Storage::on_measurement(long long t, double value) {
+    write_raw(t, value);
+    
+    long long hour = (t / 3600) * 3600;
+    long long day = (t / 86400) * 86400;
+    
+    hours_[hour].add(value);
+    days_[day].add(value);
+}
+
+void Storage::service(long long now) {
+    // Закрыть прошедшие часы
+    for (auto it = hours_.begin(); it != hours_.end(); ) {
+        long long k = it->first;
+        if (k + 3600 <= now) {
+            std::string file = dir_ + "/hourly.csv";
+            upsert_period(file, k, it->second);
+            it = hours_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    
+    // Закрыть прошедшие сутки
+    for (auto it = days_.begin(); it != days_.end(); ) {
+        long long k = it->first;
+        if (k + 86400 <= now) {
+            std::string file = dir_ + "/daily.csv";
+            upsert_period(file, k, it->second);
+            it = days_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+void Storage::cleanup(long long now) {
+    // Удалить старые сырые данные (старше 24 часов)
+    // Удалить старые часовые данные (старше месяца)
+    // Удалить старые суточные данные (до начала года)
+    // TODO: реализовать
+}
+
+bool Storage::recover() {
+    // Восстановить состояние из CSV файлов
+    // TODO: реализовать
+    return true;
+}
+
+bool Storage::write_raw(long long t, double value) {
+    std::string file = dir_ + "/raw.csv";
+    std::ofstream out(file, std::ios::app);
+    if (!out.is_open()) return false;
+    
+    if (out.tellp() == 0) {
+        out << "timestamp,temp\n";
+    }
+    
+    out << t << "," << std::fixed << std::setprecision(2) << value << "\n";
+    return out.good();
+}
+
+bool Storage::upsert_period(const std::string& file, long long k, const Aggregate& a) {
+    // TODO: реализовать безопасную перезапись
+    std::cout << "Period " << k << ": count=" << a.count << ", mean=" << a.mean() << "\n";
+    return true;
+}

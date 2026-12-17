@@ -1,0 +1,65 @@
+#include "serial.hpp"
+#include "decoder.hpp"
+#include "storage.hpp"
+#include <iostream>
+#include <chrono>
+#include <csignal>
+
+static volatile bool running = true;
+
+void signal_handler(int) {
+    running = false;
+}
+
+int main(int argc, char* argv[]) {
+    if (argc != 2) {
+        std::cerr << "Usage: " << argv[0] << " <port>\n";
+        std::cerr << "Linux:   " << argv[0] << " /dev/pts/3\n";
+        std::cerr << "Windows: " << argv[0] << " COM5\n";
+        return 1;
+    }
+    
+    signal(SIGINT, signal_handler);
+    
+    Storage storage;
+    if (!storage.init(".")) {
+        std::cerr << "Failed to init storage\n";
+        return 1;
+    }
+    
+    Decoder decoder;
+    decoder.set_callback([&](double value) {
+        auto now = std::chrono::system_clock::now();
+        long long t = std::chrono::duration_cast<std::chrono::seconds>(
+            now.time_since_epoch()).count();
+        storage.on_measurement(t, value);
+    });
+    
+    if (!open_port(argv[1])) {
+        std::cerr << "Failed to open port\n";
+        return 1;
+    }
+    
+    std::cout << "Logger started on " << argv[1] << "\n";
+    
+    char buf[256];
+    while (running) {
+        int n = read_port(buf, sizeof(buf));
+        if (n < 0) {
+            std::cerr << "Read error\n";
+            break;
+        }
+        if (n > 0) {
+            decoder.feed(buf, n);
+        }
+        
+        auto now = std::chrono::system_clock::now();
+        long long t = std::chrono::duration_cast<std::chrono::seconds>(
+            now.time_since_epoch()).count();
+        storage.service(t);
+    }
+    
+    close_port();
+    std::cout << "Logger stopped\n";
+    return 0;
+}
